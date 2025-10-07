@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Álbum de Recuerdos</title>
+    <link rel="stylesheet" href="styles.css">
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const API_URL = 'backend/api.php';
+
+            const api = {
+                getMemories: () => fetch(API_URL).then(res => res.json()),
+                addMemory: (formData) => fetch(API_URL, { method: 'POST', body: formData }).then(res => res.json()),
+                updateMemory: (data) => fetch(API_URL, { 
+                    method: 'POST', 
+                    headers: { 'Content-Type': 'application/json' }, 
+                    body: JSON.stringify(data) 
+                }).then(res => res.json())
+            };
+
+            const ui = {
+                addMemoryCard: (memory) => {
+                    const gallery = document.querySelector('.memory-gallery');
+                    if (!gallery) return;
+
+                    const newCard = document.createElement('div');
+                    newCard.className = "memory-item";
+                    newCard.dataset.filename = memory.filename;
+
+                    const tagsHtml = memory.tags ? memory.tags.split(',').map(tag => `<span>${tag.trim()}</span>`).join('') : '';
+
+                    newCard.innerHTML = `
+                        <img src="backend/${memory.image_url}" alt="${memory.title}">
+                        <div class="memory-item-content">
+                            <h3 contenteditable="true">${memory.title}</h3>
+                            <div class="tags-container">${tagsHtml}</div>
+                            <textarea placeholder="Escribe aquí los detalles y sentimientos de este día...">${memory.note || ''}</textarea>
+                        </div>
+                    `;
+                    gallery.prepend(newCard);
+
+                    newCard.querySelector('h3').addEventListener('blur', (e) => {
+                        api.updateMemory({ filename: memory.filename, title: e.target.textContent });
+                    });
+                    newCard.querySelector('textarea').addEventListener('change', (e) => {
+                        api.updateMemory({ filename: memory.filename, note: e.target.value });
+                    });
+                },
+
+                loadAllMemories: async () => {
+                    try {
+                        const memories = await api.getMemories();
+                        const gallery = document.querySelector('.memory-gallery');
+                        gallery.innerHTML = '';
+                        memories.forEach(ui.addMemoryCard);
+                    } catch (error) {
+                        console.error('Error al cargar recuerdos:', error);
+                    }
+                },
+
+                filterMemories: () => {
+                    const searchTerm = document.getElementById('search-input').value.toLowerCase();
+                    document.querySelectorAll('.memory-item').forEach(card => {
+                        const title = card.querySelector('h3').textContent.toLowerCase();
+                        const note = card.querySelector('textarea').value.toLowerCase();
+                        const tags = card.querySelector('.tags-container').textContent.toLowerCase();
+                        const isVisible = title.includes(searchTerm) || note.includes(searchTerm) || tags.includes(searchTerm);
+                        card.style.display = isVisible ? '' : 'none';
+                    });
+                }
+            };
+
+            // --- Event Listeners ---
+            document.getElementById('filter-button').addEventListener('click', ui.filterMemories);
+            document.getElementById('search-input').addEventListener('input', ui.filterMemories);
+
+            const addMemoryButton = document.getElementById('add-memory-button');
+            addMemoryButton.addEventListener('click', async () => {
+                const imageInput = document.getElementById('image-upload');
+                const titleInput = document.getElementById('new-memory-title');
+                const tagsInput = document.getElementById('new-memory-tags');
+                const noteInput = document.getElementById('new-memory-note');
+
+                if (!imageInput.files[0] || !titleInput.value) {
+                    alert("Por favor, selecciona una imagen y proporciona un título.");
+                    return;
+                }
+
+                const formData = new FormData();
+                formData.append('image', imageInput.files[0]);
+                formData.append('title', titleInput.value);
+                formData.append('tags', tagsInput.value);
+                formData.append('note', noteInput.value);
+
+                try {
+                    const newMemory = await api.addMemory(formData);
+                    ui.addMemoryCard(newMemory);
+                    
+                    // Limpiar formulario
+                    imageInput.value = '';
+                    titleInput.value = '';
+                    tagsInput.value = '';
+                    noteInput.value = '';
+                } catch (error) {
+                    console.error('Error al añadir recuerdo:', error);
+                    alert('Error al añadir el recuerdo. Revisa la consola para más detalles.');
+                }
+            });
+
+            // Carga inicial
+            ui.loadAllMemories();
+        });
+    </script>
+</head>
+<body>
+    <header>
+        <h1>Nuestros Recuerdos</h1>
+    </header>
+
+    <main>
+        <p class="intro-text">
+            Una colección de nuestros momentos más bellos. Escribe una nota debajo de cada foto para recordar los detalles de ese día.
+        </p>
+
+        <div class="search-container">
+            <input type="text" id="search-input" placeholder="Buscar recuerdos...">
+            <button id="filter-button">Filtrar</button>
+        </div>
+
+        <div class="add-memory-form">
+            <h2>Añadir Nuevo Recuerdo</h2>
+            <input type="file" id="image-upload" accept="image/*">
+            <input type="text" id="new-memory-title" placeholder="Título del recuerdo">
+            <input type="text" id="new-memory-tags" placeholder="Etiquetas (separadas por comas)">
+            <textarea id="new-memory-note" placeholder="Escribe una nota para este nuevo recuerdo..."></textarea>
+            <button id="add-memory-button">Añadir Recuerdo</button>
+        </div>
+
+        <div class="memory-gallery">
+            <!-- Los recuerdos se cargarán aquí dinámicamente -->
+        </div>
+    </main>
+</body>
+</html>
